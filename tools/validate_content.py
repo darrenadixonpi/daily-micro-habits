@@ -64,6 +64,15 @@ def check_a1(doc, errors, warnings, seen):
             errors.append(f"{iid}: headword '{it['headword']}' missing from inflections")
         if not contains_word(it["example_sentence"], it["inflections"]):
             errors.append(f"{iid}: example_sentence uses none of the inflections")
+        extras = it.get("extra_examples", [])
+        for n, ex in enumerate(extras, 1):
+            if not contains_word(ex, it["inflections"]):
+                errors.append(f"{iid}: extra_examples[{n}] uses none of the inflections")
+            if not re.search(r"[.!?][\"\u201d']?$", ex.strip()):
+                errors.append(f"{iid}: extra_examples[{n}] does not end with sentence punctuation")
+        norm = [re.sub(r"\W+", " ", s.lower()).strip() for s in [it["example_sentence"], *extras]]
+        if len(set(norm)) != len(norm):
+            errors.append(f"{iid}: extra_examples repeat each other or the main example")
         key = ("A1", it["headword"])
         if key in seen:
             errors.append(f"{iid}: duplicate headword '{it['headword']}' (also {seen[key]})")
