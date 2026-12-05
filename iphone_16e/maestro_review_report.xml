@@ -1,0 +1,6 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<testsuites>
+  <testsuite name="Test Suite" device="dmh-iphone_16e - iOS 26.5 - 7BF3FD8A-E6DB-4EAA-B131-BC206ADE7FE1" tests="1" failures="0" time="59.622" timestamp="2026-12-05T15:53:10">
+    <testcase id="screen_tour_review" name="screen_tour_review" classname="screen_tour_review" file="/Users/runner/work/daily-micro-habits/daily-micro-habits/mobile/maestro/screen_tour_review.yaml" time="59.499" timestamp="2026-12-05T15:53:10" status="SUCCESS"/>
+  </testsuite>
+</testsuites>
