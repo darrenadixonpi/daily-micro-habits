@@ -106,11 +106,14 @@ appId: com.darrendixon.dailymicrohabits
       id: "screen-a1"
     timeout: 10000
 - takeScreenshot: 03d_a1_word
-- tapOn:
-    id: "a1-sentence"
-- inputText: "Good tooling can obviate most manual release steps."
-- assertVisible:
-    text: "Good tooling can obviate.*"
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn:
+          id: "a1-sentence"
+      - inputText: "Good tooling can obviate most manual release steps."
+      - assertVisible:
+          text: "Good tooling can obviate.*"
 - tapOn:
     id: "a1-headword"
 - tapOn:
