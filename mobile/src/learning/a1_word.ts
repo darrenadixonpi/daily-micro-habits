@@ -9,6 +9,8 @@ export const A1_SENTENCE_MAX_LENGTH = 300;
 
 export interface A1Response {
   readonly sentence: string;
+  /** True for a practice sentence on a later day (rolling window); absent on the first sentence. */
+  readonly practice?: boolean;
 }
 
 /**

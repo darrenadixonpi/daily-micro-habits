@@ -45,6 +45,8 @@ export interface StatsReport {
     /** Mean over typed first attempts only. */
     readonly meanNormalizedDistance: number | null;
   };
+  /** A1 sentences written in the period: first sentences plus practice sentences (rolling window). */
+  readonly a1Sentences: { readonly total: number; readonly practice: number };
   readonly priorities: { readonly meanScore: number | null; readonly series: readonly (number | null)[]; readonly carriedOver: number };
   readonly journal: { readonly entriesPerWeek: number | null; readonly wordsPerEntry: number | null; readonly series: readonly (number | null)[] };
   readonly moodAdherence: { readonly pairs: number; readonly rho: number | null; readonly enabled: boolean };
@@ -195,6 +197,7 @@ export function computeStats(
       .all<{ response_json: string | null }>('SELECT response_json FROM task_completion WHERE module = ? AND date >= ? AND date <= ?', [module, from, input.today])
       .map((row) => (row.response_json ? (JSON.parse(row.response_json) as Record<string, unknown>) : {}));
   const recalls = responses('A3R');
+  const a1Responses = responses('A1');
   const phrases = responses('A4');
   const firstResults = phrases.map((r) => String(r.first_result ?? ''));
   const distances = phrases.map((r) => r.first_normalized_distance).filter((d): d is number => typeof d === 'number');
@@ -270,6 +273,7 @@ export function computeStats(
       skipped: share(firstResults.filter((r) => r === 'skipped').length, firstResults.length),
       meanNormalizedDistance: distances.length > 0 ? distances.reduce((s, d) => s + d, 0) / distances.length : null,
     },
+    a1Sentences: { total: a1Responses.length, practice: a1Responses.filter((r) => r.practice === true).length },
     priorities: {
       meanScore: priorityValues.length > 0 ? priorityValues.reduce((s, v) => s + v, 0) / priorityValues.length : null,
       series: prioritySeries,

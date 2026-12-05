@@ -55,6 +55,7 @@ export function a1RefillPrompt(tier: string, existing: readonly string[]): strin
     '"headword" (lowercase base form), "part_of_speech", "ipa" (General American, between slashes),',
     '"definition" (one sentence, your own words), "etymology" (one sentence),',
     '"example_sentence" (uses the headword or one of its inflections),',
+    '"extra_examples" (array of 3 further, different sentences, each using the headword or one of its inflections, in varied contexts),',
     '"inflections" (array of every accepted form, including the headword itself),',
     `"tier" (the number ${tier}), "tags" (1–3 lowercase snake_case topic tags).`,
   ].filter(Boolean).join('\n');

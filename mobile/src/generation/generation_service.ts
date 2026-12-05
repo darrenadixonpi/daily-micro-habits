@@ -225,7 +225,7 @@ function prepareRefill(executor: SqlExecutor, settings: ReadonlyMap<string, Sett
     const tier = need.tier ?? '2';
     const existing = existingTitles(executor, 'A1', 'tier_or_level = ?', [tier]);
     return {
-      module: 'A1', kind: 'refill', items: BATCH_SIZE, prompt: a1RefillPrompt(tier, existing), maxTokens: 4000,
+      module: 'A1', kind: 'refill', items: BATCH_SIZE, prompt: a1RefillPrompt(tier, existing), maxTokens: 6000,
       accept: (reply) => {
         const outcome = validateA1Batch(reply, { tier, existing });
         return {

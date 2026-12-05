@@ -17,6 +17,7 @@ import type { DerivedKeyMaterial } from '../security/passphrase_encryption';
 import { readAllSettings, readInternalValue } from '../settings/settings_repository';
 import { readAnthropicApiKey } from '../settings/settings_secrets';
 import { createAppScheduler, type AppScheduler } from '../srs/fsrs_scheduler';
+import { addDays } from '../time/logical_day';
 
 interface AppState {
   readonly database: AppDatabase | null;
@@ -229,8 +230,9 @@ export function AppStateProvider({ children }: { readonly children: ReactNode })
 /**
  * Simulator screenshot tour only (tools/run_ui_screenshots.sh): when the app is launched with
  * the argument -dmhUiTourMakeCardsDue 1, every review card becomes due now, so the tour can
- * photograph the Review screen on the day the cards were created. A sideloaded app is never
- * launched with arguments, so this does nothing on the phone.
+ * photograph the Review screen on the day the cards were created. It also moves the first
+ * tour's A1 sentence to the previous day, so A1 opens as a practice day (rolling window).
+ * A sideloaded app is never launched with arguments, so this does nothing on the phone.
  */
 function applyUiTourHooks(executor: SqlExecutor): void {
   if (Platform.OS !== 'ios') return;
@@ -243,6 +245,15 @@ function applyUiTourHooks(executor: SqlExecutor): void {
   if (String(flag) !== '1') return;
   const now = new Date(Date.now() - 60_000).toISOString();
   executor.run("UPDATE srs_card SET due = ?, scheduler_card_json = json_set(scheduler_card_json, '$.dueAt', ?)", [now, now]);
+  const first = executor.get<{ date: string; content_item_id: string }>(
+    "SELECT date, content_item_id FROM task_completion WHERE module = 'A1' AND content_item_id IS NOT NULL ORDER BY id LIMIT 1",
+  );
+  const latest = executor.get<{ date: string }>("SELECT max(date) AS date FROM task_completion WHERE module = 'A1'");
+  if (!first || latest?.date !== first.date) return;
+  const yesterday = addDays(first.date, -1);
+  executor.run('INSERT OR IGNORE INTO daily_session (date) VALUES (?)', [yesterday]);
+  executor.run("UPDATE task_completion SET date = ? WHERE module = 'A1' AND content_item_id = ?", [yesterday, first.content_item_id]);
+  executor.run('UPDATE content_item SET assigned_on = ? WHERE id = ?', [yesterday, first.content_item_id]);
 }
 
 export function useAppState(): AppState {

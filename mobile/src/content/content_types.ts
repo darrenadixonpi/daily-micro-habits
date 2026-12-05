@@ -18,6 +18,8 @@ export interface A1Word {
   readonly definition: string;
   readonly etymology: string;
   readonly example_sentence: string;
+  /** Further examples, one shown per practice day (bundled words have 3; generated words may have none). */
+  readonly extra_examples?: readonly string[];
   readonly inflections: readonly string[];
   readonly tier: number;
   readonly tags: readonly string[];

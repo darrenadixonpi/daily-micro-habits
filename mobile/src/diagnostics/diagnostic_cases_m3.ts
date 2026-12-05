@@ -19,6 +19,7 @@ import type { FetchLike } from '../generation/anthropic_client';
 import { runOneRefill } from '../generation/generation_service';
 import { validateA1Batch, validateA3Batch, validateA4Batch } from '../generation/generation_validation';
 import { fetchOnThisDayIfMissing, parseOnThisDayFeed } from '../generation/wikimedia_on_this_day';
+import { a1PracticeWords, a1State, completeA1Practice, predictedPracticeCount, sentencesPerWord } from '../learning/a1_practice';
 import { completeA1, sentenceUsesWord } from '../learning/a1_word';
 import { answerRecall, markConceptRead, pendingRecall } from '../learning/a3_concept';
 import { completeA4, matchPhrase } from '../learning/a4_phrase';
@@ -481,6 +482,85 @@ const t21DailyModuleStates: DiagnosticCase = {
   },
 };
 
+const t22A1PracticeWindow: DiagnosticCase = {
+  id: 'T22',
+  title: 'A1 rolling practice window',
+  async run(environment) {
+    const scheduler: AppScheduler = await environment.createScheduler(0.9);
+    return withScratch(environment, 'diag_t22_a1_window.db', (executor) => {
+      importBundledContent(executor, BUNDLED_CONTENT, at(DAY1, '12:00'));
+      check(sentencesPerWord(executor) === 4, `default sentences per word ${sentencesPerWord(executor)}`);
+      const days = [0, 1, 2, 3, 4, 5].map((offset) => addDays(DAY1, offset));
+      const served = days.map((day) => {
+        const item = assignDailyContent(executor, { today: day, settings: selection(executor) }).A1;
+        check(item, `no A1 word on ${day}`);
+        return item;
+      });
+      const use = (word: { payload: { headword: string } }, tag: string) => `On ${tag} I used ${word.payload.headword} in a sentence.`;
+      const writeNew = (i: number) =>
+        completeA1(executor, scheduler, { date: days[i]!, item: served[i]!, sentence: use(served[i]!, `day ${i + 1}`), now: at(days[i]!, '14:00'), dueAt: dayContext(days[i]!).dayEnd });
+      const practise = (i: number) => {
+        for (const word of a1PracticeWords(executor, days[i]!)) {
+          completeA1Practice(executor, { date: days[i]!, item: word.item, sentence: use(word.item, `day ${i + 1}`), now: at(days[i]!, '14:05') });
+        }
+      };
+      const ids = (i: number) => a1PracticeWords(executor, days[i]!).map((w) => w.item.row.id);
+      const W = served.map((item) => item!.row.id);
+
+      // Day 1: first word only.
+      writeNew(0);
+      check(ids(0).length === 0 && a1State(executor, days[0]!) === 'complete', 'day 1');
+      check(predictedPracticeCount(executor, days[0]!, days[1]!) === 1, 'predicted practice count for day 2');
+      const morning = createNotificationText(executor, { enabled: ['A1'], timeZone: TZ, reviewCap: 20, a4Language: 'es-419', today: days[0]! })(days[1]!, 'morning');
+      check(morning.body.includes('plus 1 to practice'), `morning text: ${morning.body}`);
+
+      // Day 2: new word plus word 1; the new word alone does not complete A1.
+      writeNew(1);
+      check(JSON.stringify(ids(1)) === JSON.stringify([W[0]]), `day 2 window ${ids(1)}`);
+      check(a1State(executor, days[1]!) === 'incomplete', 'A1 complete without the practice sentence');
+      const w1 = a1PracticeWords(executor, days[1]!)[0]!;
+      const extras = w1.item.payload.extra_examples ?? [];
+      check(w1.example === (extras[0] ?? w1.item.payload.example_sentence), 'day 2 example is not the first extra example');
+      let refused = '';
+      try { completeA1Practice(executor, { date: days[1]!, item: w1.item, sentence: use(w1.item, 'day 1').toUpperCase(), now: at(days[1]!, '14:01') }); } catch (e) { refused = String(e); }
+      check(refused.includes('before'), 'a repeated sentence (different case) was accepted');
+      refused = '';
+      try { completeA1Practice(executor, { date: days[1]!, item: w1.item, sentence: 'A sentence without the word.', now: at(days[1]!, '14:02') }); } catch (e) { refused = String(e); }
+      check(refused.includes('Use'), 'a sentence without the word was accepted');
+      practise(1);
+      check(a1State(executor, days[1]!) === 'complete', 'day 2 not complete after practice');
+      check(JSON.stringify(ids(1)) === JSON.stringify([W[0]]), 'day 2 window changed after writing');
+
+      // Day 3 skipped entirely; day 4 picks up where day 2 left off (the day 3 word was never started).
+      check(JSON.stringify(ids(3)) === JSON.stringify([W[0], W[1]]), `day 4 window after a skipped day ${ids(3)}`);
+      check(a1PracticeWords(executor, days[3]!)[0]!.sentencesBefore === 2, 'skipped day lost or added a sentence');
+      writeNew(3);
+      practise(3);
+      // Day 5: three practice words (the cap); day 6: word 1 has 4 sentences and leaves.
+      check(JSON.stringify(ids(4)) === JSON.stringify([W[0], W[1], W[3]]), `day 5 window ${ids(4)}`);
+      writeNew(4);
+      practise(4);
+      check(a1State(executor, days[4]!) === 'complete', 'day 5');
+      check(JSON.stringify(ids(5)) === JSON.stringify([W[1], W[3], W[4]]), `day 6 window ${ids(5)}`);
+      const total = count(executor, "SELECT count(*) AS n FROM task_completion WHERE module = 'A1' AND content_item_id = ?", [W[0]!]);
+      check(total === 4, `word 1 has ${total} sentences`);
+      check(count(executor, "SELECT count(*) AS n FROM srs_card WHERE id LIKE 'A1:%'") === 4, 'practice created review cards');
+
+      // A reported word leaves the window; N = 1 restores the single-sentence behaviour.
+      excludeContentItem(executor, W[3]!, 'diagnostic');
+      check(!ids(5).includes(W[3]!), 'excluded word still in the window');
+      writeSetting(executor, 'a1.sentences_per_word', 1);
+      check(ids(5).length === 0 && sentencesPerWord(executor) === 1, 'N = 1 still shows practice');
+      writeNew(5);
+      check(a1State(executor, days[5]!) === 'complete', 'N = 1: the new word alone does not complete A1');
+
+      const stats = computeStats(executor, { today: days[5]!, trackingStart: DAY1, enabledModules: ['A1'], targetRetention: 0.9, moodEnabled: false });
+      check(stats.a1Sentences.total === 11 && stats.a1Sentences.practice === 6, `stats ${JSON.stringify(stats.a1Sentences)}`);
+      return 'window grows to 3 practice words, pauses over a skipped day, retires a word after 4 sentences; repeats and missing words refused; N = 1 restores single sentences';
+    });
+  },
+};
+
 export const M3_DIAGNOSTIC_CASES: readonly DiagnosticCase[] = [
   t14ContentImport,
   t15DailyAssignment,
@@ -490,4 +570,5 @@ export const M3_DIAGNOSTIC_CASES: readonly DiagnosticCase[] = [
   t19Generation,
   t20Metrics,
   t21DailyModuleStates,
+  t22A1PracticeWindow,
 ];

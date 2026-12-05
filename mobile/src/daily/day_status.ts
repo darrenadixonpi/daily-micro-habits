@@ -1,4 +1,5 @@
 import { assignedItem } from '../content/content_repository';
+import { a1State } from '../learning/a1_practice';
 import { pendingRecall } from '../learning/a3_concept';
 import { a2State, reviewProgress, type ReviewDayContext } from '../learning/review_queue';
 import { completionFor } from '../learning/task_completion_repository';
@@ -25,7 +26,7 @@ export interface DayStatus {
 
 /**
  * Completion rules (spec Sections 1–2):
- * A1 — a sentence using the word; A3 — the concept read to the end and the delayed-recall
+ * A1 — a sentence using the new word, plus one for each practice word in the rolling window; A3 — the concept read to the end and the delayed-recall
  * question answered; A4 — a passing typed phrase; A5 — the entry opened; A2 — queue empty or
  * daily cap reached (not applicable when nothing was due); D1 — at least one priority;
  * D2 — every priority has a status, or not applicable without priorities; D3 — an entry
@@ -59,8 +60,10 @@ export function computeDayStatus(
       const recallDue = pendingRecall(executor, date) !== null;
       const item = assignedItem(executor, 'A3', date);
       modules[module.id] = read && !recallDue ? 'complete' : item || recallDue || read ? 'incomplete' : 'no_content';
+    } else if (module.id === 'A1') {
+      modules[module.id] = a1State(executor, date);
     } else {
-      const learning = module.id as 'A1' | 'A4' | 'A5';
+      const learning = module.id as 'A4' | 'A5';
       modules[module.id] = completionFor(executor, date, learning)
         ? 'complete'
         : assignedItem(executor, learning, date) ? 'incomplete' : 'no_content';

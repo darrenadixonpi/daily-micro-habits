@@ -74,6 +74,10 @@ export const SETTING_DEFINITIONS: readonly SettingDefinition[] = [
     options: [option('1', '1 Common'), option('2', '2 Advanced'), option('3', '3 Rare')],
     note: 'All three tiers have bundled words; tier 2 is the default. Only tiers that have words are offered (decision G3).',
   },
+  {
+    key: 'a1.sentences_per_word', group: 'A1 Word', label: 'Sentences per word', kind: 'number', defaultValue: 4, min: 1, max: 5, step: 1, effectiveFrom: 'M3',
+    note: 'Each word stays in A1 until you have written this many sentences with it, one a day. 1 = a single sentence, as before v0.3.2.',
+  },
   // A2
   { key: 'a2.daily_review_cap', group: 'A2 Review', label: 'Daily review cap', kind: 'number', defaultValue: 20, min: 5, max: 100, step: 5, effectiveFrom: 'M3' },
   { key: 'a2.target_retention', group: 'A2 Review', label: 'Target retention', kind: 'number', defaultValue: 0.9, min: 0.8, max: 0.95, step: 0.01, effectiveFrom: 'M3' },

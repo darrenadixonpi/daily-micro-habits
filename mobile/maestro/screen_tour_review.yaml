@@ -1,7 +1,8 @@
 # Second launch after screen_tour.yaml: tools/run_ui_screenshots.sh sets the
 # dmhUiTourMakeCardsDue flag, which makes the cards created by the first tour due now,
 # so the Review screen can be photographed with real cards (A1 recognition, A4 production,
-# A5 saved event) and graded through to the empty state.
+# A5 saved event) and graded through to the empty state. The same flag moves the first tour's
+# A1 sentence to the previous day, so A1 then opens as a practice day (rolling window).
 appId: com.darrendixon.dailymicrohabits
 ---
 - launchApp:
@@ -98,3 +99,36 @@ appId: com.darrendixon.dailymicrohabits
       id: "screen-today"
     timeout: 10000
 - takeScreenshot: 37_today_after_review
+# A1 practice day: yesterday's word (obviate) needs a new sentence alongside today's word.
+- tapOn:
+    id: "today-module-A1"
+- extendedWaitUntil:
+    visible:
+      id: "screen-a1"
+    timeout: 10000
+- scrollUntilVisible:
+    element:
+      id: "a1-practice-0-sentence"
+    direction: DOWN
+- waitForAnimationToEnd
+- assertVisible:
+    text: "sentence 2 of 4"
+- takeScreenshot: 38_a1_practice_card
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn:
+          id: "a1-practice-0-sentence"
+      - inputText: "Automated checks obviate a second manual review."
+      - assertVisible:
+          text: "Automated checks obviate.*"
+- tapOn:
+    id: "a1-practice-0-example"
+- tapOn:
+    id: "a1-practice-0-save"
+- assertVisible:
+    id: "a1-practice-0-done"
+- tapOn:
+    id: "a1-practice-0-earlier"
+- waitForAnimationToEnd
+- takeScreenshot: 39_a1_practice_saved

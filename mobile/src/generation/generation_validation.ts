@@ -70,6 +70,10 @@ export function validateA1Batch(reply: unknown, input: { readonly tier: string; 
       const forms = item.inflections as string[];
       if (!forms.map(norm).includes(norm(item.headword))) return 'inflections do not include the headword';
       if (!sentenceUsesWord(item.example_sentence, forms)) return 'example sentence does not use the word';
+      if (item.extra_examples !== undefined) {
+        if (!Array.isArray(item.extra_examples) || !item.extra_examples.every((example) => text(example, 10, 300))) return 'extra_examples invalid';
+        if (!(item.extra_examples as string[]).every((example) => sentenceUsesWord(example, forms))) return 'an extra example does not use the word';
+      }
       if (String(item.tier) !== input.tier) return `tier ${String(item.tier)} is not ${input.tier}`;
       if (!tags(item.tags)) return 'tags invalid';
       seen.add(norm(item.headword));
@@ -82,6 +86,7 @@ export function validateA1Batch(reply: unknown, input: { readonly tier: string; 
       definition: String(item.definition),
       etymology: String(item.etymology),
       example_sentence: String(item.example_sentence),
+      ...(Array.isArray(item.extra_examples) ? { extra_examples: (item.extra_examples as string[]).slice(0, 3).map(String) } : {}),
       inflections: (item.inflections as string[]).map((form) => form.trim()),
       tier: Number(input.tier),
       tags: item.tags as string[],

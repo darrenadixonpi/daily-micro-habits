@@ -98,6 +98,10 @@ export default function StatsScreen() {
         <Text style={ui.muted}>Next-day multiple-choice accuracy.</Text>
       </Card>
 
+      <Card title="A1 sentences" testID="stats-a1-sentences">
+        <LabelValueRow label="Sentences written" value={String(r.a1Sentences.total)} />
+        <LabelValueRow label="Of which practice" value={String(r.a1Sentences.practice)} />
+      </Card>
       <Card title="A4 production" testID="stats-production">
         <LabelValueRow label="Exact" value={shareText(r.production.exact)} />
         <LabelValueRow label="Close" value={shareText(r.production.close)} />

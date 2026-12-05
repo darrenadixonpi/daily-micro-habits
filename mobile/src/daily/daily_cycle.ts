@@ -162,7 +162,7 @@ export async function runDailyCycle(deps: DailyCycleDeps): Promise<DailyCycleRep
       settings: scheduleSettingsFrom(settings, timeZone),
       windowsWithTasks: { morning: dayStatus.windows.morning !== 'no_tasks', evening: dayStatus.windows.evening !== 'no_tasks' },
       todayComplete,
-      contentFor: createNotificationText(executor, { enabled, timeZone, reviewCap: review.cap, a4Language: review.a4Language }),
+      contentFor: createNotificationText(executor, { enabled, timeZone, reviewCap: review.cap, a4Language: review.a4Language, today }),
     });
     notifications = await applyNotificationPlan(executor, deps.notifier, { plan, now, today, todayComplete });
   }
