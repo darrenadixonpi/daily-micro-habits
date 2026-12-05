@@ -11,6 +11,7 @@ import type { SettingValue } from '../settings/settings_definitions';
 import { readAllSettings, readInternalValue, writeInternalValue } from '../settings/settings_repository';
 import { closeDay, INITIAL_STREAK_STATE, type StreakEvent, type StreakState } from '../streaks/streak_engine';
 import { addDays, daysBetween, deviceTimeZone, isValidTimeZone, logicalDate, logicalDayBounds } from '../time/logical_day';
+import { initA1PracticeWindow } from '../learning/a1_practice';
 import { computeDayStatus, dayCounted, recordDayStatus, type DayStatus } from './day_status';
 
 /**
@@ -127,6 +128,7 @@ export async function runDailyCycle(deps: DailyCycleDeps): Promise<DailyCycleRep
   writeInternalValue(executor, 'last_cycle_today', today);
   const assignment = assignDailyContent(executor, { today, settings: selectionSettingsFrom(settings) });
   const review = reviewContextFrom(settings, today, timeZone);
+  initA1PracticeWindow(executor, today);
   const dayStatus = computeDayStatus(executor, today, enabled, review);
   recordDayStatus(executor, dayStatus, now);
 

@@ -10,11 +10,12 @@ import { runBackgroundContentWork, type BackgroundContentReport } from '../gener
 import { openAppDatabase, type AppDatabase } from '../maintenance/open_app_database';
 import { createAppBackupFileStore } from '../platform/app_backup_file_store';
 import { appCryptoPrimitives } from '../platform/app_crypto_primitives';
+import { A1_WINDOW_STATE_KEY } from '../learning/a1_practice';
 import { configureForegroundNotifications, expoNotifier, readNotificationPermission, requestNotificationPermission } from '../platform/expo_notifier';
 import type { SqlExecutor } from '../platform/sql_executor';
 import { readBackupKey } from '../security/recovery_passphrase';
 import type { DerivedKeyMaterial } from '../security/passphrase_encryption';
-import { readAllSettings, readInternalValue } from '../settings/settings_repository';
+import { readAllSettings, readInternalValue, writeInternalValue } from '../settings/settings_repository';
 import { readAnthropicApiKey } from '../settings/settings_secrets';
 import { createAppScheduler, type AppScheduler } from '../srs/fsrs_scheduler';
 import { addDays } from '../time/logical_day';
@@ -254,6 +255,7 @@ function applyUiTourHooks(executor: SqlExecutor): void {
   executor.run('INSERT OR IGNORE INTO daily_session (date) VALUES (?)', [yesterday]);
   executor.run("UPDATE task_completion SET date = ? WHERE module = 'A1' AND content_item_id = ?", [yesterday, first.content_item_id]);
   executor.run('UPDATE content_item SET assigned_on = ? WHERE id = ?', [yesterday, first.content_item_id]);
+  writeInternalValue(executor, A1_WINDOW_STATE_KEY, { from: yesterday, start: first.date });
 }
 
 export function useAppState(): AppState {

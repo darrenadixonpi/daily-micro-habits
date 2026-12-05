@@ -19,7 +19,7 @@ import type { FetchLike } from '../generation/anthropic_client';
 import { runOneRefill } from '../generation/generation_service';
 import { validateA1Batch, validateA3Batch, validateA4Batch } from '../generation/generation_validation';
 import { fetchOnThisDayIfMissing, parseOnThisDayFeed } from '../generation/wikimedia_on_this_day';
-import { a1PracticeWords, a1State, completeA1Practice, predictedPracticeCount, sentencesPerWord } from '../learning/a1_practice';
+import { A1_WINDOW_STATE_KEY, a1PracticeWords, a1State, completeA1Practice, initA1PracticeWindow, predictedPracticeCount, sentencesPerWord } from '../learning/a1_practice';
 import { completeA1, sentenceUsesWord } from '../learning/a1_word';
 import { answerRecall, markConceptRead, pendingRecall } from '../learning/a3_concept';
 import { completeA4, matchPhrase } from '../learning/a4_phrase';
@@ -554,9 +554,19 @@ const t22A1PracticeWindow: DiagnosticCase = {
       writeNew(5);
       check(a1State(executor, days[5]!) === 'complete', 'N = 1: the new word alone does not complete A1');
 
+      // Upgrade rule: only the 3 most recent started words join (one is excluded), from the next day.
+      writeSetting(executor, 'a1.sentences_per_word', 4);
+      executor.run("DELETE FROM settings WHERE key LIKE ?", [`%${A1_WINDOW_STATE_KEY}`]);
+      const limits = initA1PracticeWindow(executor, days[5]!);
+      check(limits.from === days[3] && limits.start === addDays(days[5]!, 1), `upgrade window ${JSON.stringify(limits)}`);
+      check(ids(5).length === 0, 'practice shown on the upgrade day');
+      const nextDay = a1PracticeWords(executor, addDays(days[5]!, 1)).map((w) => w.item.row.id);
+      check(JSON.stringify(nextDay) === JSON.stringify([W[4], W[5]]), `after upgrade ${nextDay}`);
+      check(JSON.stringify(initA1PracticeWindow(executor, days[5]!)) === JSON.stringify(limits), 'upgrade rule applied twice');
+
       const stats = computeStats(executor, { today: days[5]!, trackingStart: DAY1, enabledModules: ['A1'], targetRetention: 0.9, moodEnabled: false });
       check(stats.a1Sentences.total === 11 && stats.a1Sentences.practice === 6, `stats ${JSON.stringify(stats.a1Sentences)}`);
-      return 'window grows to 3 practice words, pauses over a skipped day, retires a word after 4 sentences; repeats and missing words refused; N = 1 restores single sentences';
+      return 'window grows to 3 practice words, pauses over a skipped day, retires a word after 4 sentences; repeats and missing words refused; N = 1 restores single sentences; on upgrade only the 3 latest words join, from the next day';
     });
   },
 };

@@ -1,7 +1,7 @@
 import { assignedItem, getContentItem } from '../content/content_repository';
 import type { A1Word, ContentItem } from '../content/content_types';
 import type { SqlExecutor } from '../platform/sql_executor';
-import { readAllSettings } from '../settings/settings_repository';
+import { readAllSettings, readInternalValue, writeInternalValue } from '../settings/settings_repository';
 import { addDays, daysBetween } from '../time/logical_day';
 import { sentenceUsesWord, A1_SENTENCE_MAX_LENGTH, type A1Response } from './a1_word';
 import { recordCompletion } from './task_completion_repository';
@@ -14,6 +14,10 @@ import { recordCompletion } from './task_completion_repository';
  * the user writes one. The window is derived from task_completion rows, so a skipped day
  * pauses it instead of losing a word. At most `sentencesPerWord − 1` practice words are
  * shown (oldest first); any others wait their turn. Excluded (reported) words leave at once.
+ *
+ * Upgrade rule (decision I6): on the first launch with the window, only the most recent
+ * N − 1 words that already have a sentence join it, and practice starts the next day, so an
+ * existing backlog neither delays new words indefinitely nor reopens a finished morning.
  */
 export const A1_SENTENCES_PER_WORD_KEY = 'a1.sentences_per_word';
 export const A1_SENTENCES_PER_WORD_DEFAULT = 4;
@@ -41,6 +45,36 @@ interface CountRow {
   readonly first: string;
 }
 
+export const A1_WINDOW_STATE_KEY = 'a1_practice_window';
+
+/** Words whose first sentence is on or after `from` can enter the window; practice shows from `start`. */
+export interface A1WindowState {
+  readonly from: string;
+  readonly start: string;
+}
+
+const NO_LIMIT: A1WindowState = { from: '0000-01-01', start: '0000-01-01' };
+
+function windowState(executor: SqlExecutor): A1WindowState {
+  const stored = readInternalValue(executor, A1_WINDOW_STATE_KEY) as Partial<A1WindowState> | undefined;
+  return stored && typeof stored.from === 'string' && typeof stored.start === 'string' ? { from: stored.from, start: stored.start } : NO_LIMIT;
+}
+
+/** Records the window's starting point once (daily cycle, first launch with the window). */
+export function initA1PracticeWindow(executor: SqlExecutor, today: string, perWord: number = sentencesPerWord(executor)): A1WindowState {
+  const stored = readInternalValue(executor, A1_WINDOW_STATE_KEY) as Partial<A1WindowState> | undefined;
+  if (stored && typeof stored.from === 'string' && typeof stored.start === 'string') return { from: stored.from, start: stored.start };
+  const recent = executor.all<{ first: string }>(
+    `SELECT min(date) AS first FROM task_completion WHERE module = 'A1' AND content_item_id IS NOT NULL
+      GROUP BY content_item_id ORDER BY first DESC LIMIT ?`,
+    [Math.max(1, perWord - 1)],
+  );
+  const oldest = recent[recent.length - 1];
+  const state: A1WindowState = oldest ? { from: oldest.first, start: addDays(today, 1) } : { from: NO_LIMIT.from, start: today };
+  writeInternalValue(executor, A1_WINDOW_STATE_KEY, state);
+  return state;
+}
+
 function parseSentence(json: string | null): string {
   return json ? String((JSON.parse(json) as Partial<A1Response>).sentence ?? '') : '';
 }
@@ -53,16 +87,17 @@ export function practiceExample(word: A1Word, sentencesBefore: number): string {
 
 /** Words that need a practice sentence on `date`, oldest first. Stable through the day. */
 export function a1PracticeWords(executor: SqlExecutor, date: string, perWord: number = sentencesPerWord(executor)): A1PracticeWord[] {
-  if (perWord <= 1) return [];
+  const limits = windowState(executor);
+  if (perWord <= 1 || date < limits.start) return [];
   const rows = executor.all<CountRow>(
     `SELECT tc.content_item_id AS content_item_id, count(*) AS n, min(tc.date) AS first
        FROM task_completion tc JOIN content_item ci ON ci.id = tc.content_item_id
       WHERE tc.module = 'A1' AND tc.date < ? AND ci.status != 'excluded'
       GROUP BY tc.content_item_id
-     HAVING count(*) < ?
+     HAVING count(*) < ? AND min(tc.date) >= ?
       ORDER BY first, tc.content_item_id
       LIMIT ?`,
-    [date, perWord, perWord - 1],
+    [date, perWord, limits.from, perWord - 1],
   );
   const words: A1PracticeWord[] = [];
   for (const row of rows) {
@@ -147,14 +182,16 @@ export function a1State(executor: SqlExecutor, date: string): 'complete' | 'inco
  * `today` on (used for notification text scheduled days ahead; today's count is exact).
  */
 export function predictedPracticeCount(executor: SqlExecutor, today: string, date: string, perWord: number = sentencesPerWord(executor)): number {
-  if (perWord <= 1) return 0;
+  const limits = windowState(executor);
+  if (perWord <= 1 || date < limits.start) return 0;
   if (date <= today) return a1PracticeWords(executor, date, perWord).length;
   const ahead = daysBetween(today, date);
   const existing = executor.all<{ n: number }>(
     `SELECT count(*) AS n FROM task_completion tc JOIN content_item ci ON ci.id = tc.content_item_id
       WHERE tc.module = 'A1' AND tc.date < ? AND ci.status != 'excluded'
-      GROUP BY tc.content_item_id`,
-    [today],
+      GROUP BY tc.content_item_id
+     HAVING min(tc.date) >= ?`,
+    [today, limits.from],
   );
   let total = existing.filter((row) => row.n + ahead < perWord).length;
   for (let day = today; day < date; day = addDays(day, 1)) {
